@@ -1,0 +1,13 @@
+{
+  "name": "@revio/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@revio/github-adapter": "workspace:*",
+    "@revio/llm-adapter": "workspace:*",
+    "@revio/persistence": "workspace:*",
+    "@revio/review-domain": "workspace:*",
+    "@revio/review-engine": "workspace:*",
+    "@revio/shared": "workspace:*"
+  }
+}

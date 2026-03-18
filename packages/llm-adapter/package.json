@@ -1,0 +1,11 @@
+{
+  "name": "@revio/llm-adapter",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@revio/review-domain": "workspace:*",
+    "@revio/review-engine": "workspace:*",
+    "@revio/shared": "workspace:*"
+  }
+}

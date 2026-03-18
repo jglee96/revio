@@ -1,0 +1,10 @@
+{
+  "name": "@revio/persistence",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@revio/review-domain": "workspace:*",
+    "@revio/shared": "workspace:*"
+  }
+}

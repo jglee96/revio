@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2023"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowSyntheticDefaultImports": true,
+    "resolveJsonModule": true,
+    "verbatimModuleSyntax": true,
+    "baseUrl": ".",
+    "types": ["node"],
+    "paths": {
+      "@revio/shared": ["packages/shared/src/index.ts"],
+      "@revio/review-domain": ["packages/review-domain/src/index.ts"],
+      "@revio/review-engine": ["packages/review-engine/src/index.ts"],
+      "@revio/github-adapter": ["packages/github-adapter/src/index.ts"],
+      "@revio/llm-adapter": ["packages/llm-adapter/src/index.ts"],
+      "@revio/persistence": ["packages/persistence/src/index.ts"]
+    }
+  },
+  "include": ["apps/**/*.ts", "packages/**/*.ts", "tests/**/*.ts"]
+}

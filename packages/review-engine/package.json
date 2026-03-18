@@ -1,0 +1,9 @@
+{
+  "name": "@revio/review-engine",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@revio/review-domain": "workspace:*"
+  }
+}

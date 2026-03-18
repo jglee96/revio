@@ -1,0 +1,159 @@
+name: review-bot
+
+on:
+  workflow_call:
+    inputs:
+      pr-number:
+        required: false
+        type: number
+      mode:
+        required: false
+        type: string
+        default: both
+      bot-handle:
+        required: false
+        type: string
+        default: review-bot
+      review-service-url:
+        required: false
+        type: string
+      max-inline-comments:
+        required: false
+        type: number
+        default: 15
+    secrets:
+      app-id:
+        required: true
+      app-private-key:
+        required: true
+      review-service-token:
+        required: true
+  pull_request_target:
+    types: [opened, reopened, synchronize, ready_for_review]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  dispatch-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.app-id }}
+          private-key: ${{ secrets.app-private-key }}
+
+      - name: Prepare dispatch payload
+        id: payload
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER_INPUT: ${{ inputs['pr-number'] || 0 }}
+          MODE_INPUT: ${{ inputs.mode || 'both' }}
+          BOT_HANDLE: ${{ inputs['bot-handle'] || 'review-bot' }}
+          REVIEW_SERVICE_URL: ${{ inputs['review-service-url'] || vars.REVIEW_SERVICE_URL }}
+          MAX_INLINE_COMMENTS: ${{ inputs['max-inline-comments'] || 15 }}
+          APP_TOKEN: ${{ steps.app-token.outputs.token }}
+        with:
+          script: |
+            const eventName = context.eventName;
+            const modeInput = process.env.MODE_INPUT ?? "both";
+            const botHandle = process.env.BOT_HANDLE ?? "review-bot";
+            const reviewServiceUrl = process.env.REVIEW_SERVICE_URL;
+            const appToken = process.env.APP_TOKEN;
+            const maxInlineComments = Number(process.env.MAX_INLINE_COMMENTS ?? "15");
+
+            if (!reviewServiceUrl) {
+              core.setFailed("review service url is required via input or REVIEW_SERVICE_URL repository variable");
+              return;
+            }
+
+            const allowAuto = modeInput === "auto" || modeInput === "both";
+            const allowMention = modeInput === "mention" || modeInput === "both";
+
+            let shouldDispatch = false;
+            let trigger = "auto";
+            let mentionCommand = undefined;
+            let prNumber = undefined;
+
+            if (eventName === "pull_request_target") {
+              if (!allowAuto) {
+                core.setOutput("should_dispatch", "false");
+                return;
+              }
+
+              shouldDispatch = true;
+              prNumber = context.payload.pull_request.number;
+            }
+
+            if (eventName === "issue_comment") {
+              const issue = context.payload.issue;
+              const body = context.payload.comment?.body?.toLowerCase() ?? "";
+              if (!issue?.pull_request || !allowMention) {
+                core.setOutput("should_dispatch", "false");
+                return;
+              }
+
+              if (body.includes(`@${botHandle.toLowerCase()} recheck`)) {
+                shouldDispatch = true;
+                trigger = "recheck";
+                mentionCommand = "recheck";
+              } else if (body.includes(`@${botHandle.toLowerCase()} review`)) {
+                shouldDispatch = true;
+                trigger = "mention";
+                mentionCommand = "review";
+              }
+
+              prNumber = issue.number;
+            }
+
+            if (eventName === "workflow_call") {
+              prNumber = Number(process.env.PR_NUMBER_INPUT ?? "0");
+              shouldDispatch = prNumber > 0;
+            }
+
+            if (!shouldDispatch || !prNumber) {
+              core.setOutput("should_dispatch", "false");
+              return;
+            }
+
+            const pull = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: prNumber
+            });
+
+            const payload = {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              prNumber,
+              headSha: pull.data.head.sha,
+              baseSha: pull.data.base.sha,
+              githubToken: appToken,
+              trigger,
+              mentionCommand,
+              requestedBy: context.actor,
+              maxInlineComments
+            };
+
+            core.setOutput("should_dispatch", "true");
+            core.setOutput("review_service_url", reviewServiceUrl);
+            core.setOutput("payload", JSON.stringify(payload));
+
+      - name: Dispatch review job
+        if: steps.payload.outputs.should_dispatch == 'true'
+        env:
+          REVIEW_SERVICE_URL: ${{ steps.payload.outputs.review_service_url }}
+          REVIEW_SERVICE_TOKEN: ${{ secrets.review-service-token }}
+          PAYLOAD_JSON: ${{ steps.payload.outputs.payload }}
+        run: |
+          curl --fail --show-error --silent \
+            -X POST "${REVIEW_SERVICE_URL}/api/github-events" \
+            -H "Authorization: Bearer ${REVIEW_SERVICE_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "${PAYLOAD_JSON}"
